@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custom ML Model Guide for Snowflake</title>
+<style>
+  body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;margin:0;color:#1f2937;line-height:1.6}
+  header{background:#29b5e8;color:#fff;padding:48px 24px;text-align:center}
+  header h1{margin:0 0 8px;font-size:2.2rem}
+  main{max-width:860px;margin:0 auto;padding:32px 24px}
+  h2{color:#11567f;border-bottom:2px solid #29b5e8;padding-bottom:4px;margin-top:40px}
+  pre{background:#0f172a;color:#e2e8f0;padding:16px;border-radius:8px;overflow-x:auto;font-size:.9rem}
+  code{font-family:ui-monospace,Menlo,monospace}
+  footer{text-align:center;color:#6b7280;padding:24px;font-size:.85rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>Custom ML Model Guide</h1>
+  <p>Log, deploy and run your own models in Snowflake</p>
+</header>
+<main>
+  <h2>1. Overview</h2>
+  <p>Snowflake Model Registry lets you log models trained anywhere (scikit-learn, XGBoost, PyTorch, Hugging Face, or fully custom Python) and run inference through SQL or Python.</p>
+
+  <h2>2. Define a custom model</h2>
+  <pre><code>from snowflake.ml.model import custom_model
+import pandas as pd
+
+class MyModel(custom_model.CustomModel):
+    def __init__(self, context):
+        super().__init__(context)
+        self.model = self.context.model_ref("base")
+
+    @custom_model.inference_api
+    def predict(self, X: pd.DataFrame) -> pd.DataFrame:
+        return pd.DataFrame({"output": self.model.predict(X)})</code></pre>
+
+  <h2>3. Log it to the registry</h2>
+  <pre><code>from snowflake.ml.registry import Registry
+
+reg = Registry(session=session)
+mv = reg.log_model(
+    MyModel(custom_model.ModelContext(base=trained_model)),
+    model_name="MY_MODEL",
+    version_name="V1",
+    sample_input_data=X_sample,
+    conda_dependencies=["scikit-learn"],
+)</code></pre>
+
+  <h2>4. Run inference</h2>
+  <pre><code># Python
+mv.run(test_df, function_name="predict")
+
+-- SQL
+SELECT MY_MODEL!PREDICT(f1, f2) FROM my_table;</code></pre>
+
+  <h2>5. Deploy to Snowpark Container Services</h2>
+  <pre><code>mv.create_service(
+    service_name="MY_MODEL_SVC",
+    service_compute_pool="MY_POOL",
+    ingress_enabled=True,
+)</code></pre>
+
+  <h2>Tips</h2>
+  <ul>
+    <li>Always provide <code>sample_input_data</code> so the signature is inferred.</li>
+    <li>Pin dependency versions for reproducible deployments.</li>
+    <li>Use GPU compute pools for deep learning models.</li>
+  </ul>
+</main>
+<footer>See the <a href="https://docs.snowflake.com/en/developer-guide/snowflake-ml/model-registry/overview">Snowflake docs</a> for details.</footer>
+</body>
+</html>
